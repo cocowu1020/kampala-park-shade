@@ -6,18 +6,18 @@ layers, built as a first version of the Kampala counterpart to the
 
 1. **Residential shade grid (real data).** A 50 m grid over the whole Central
    Division bbox, built from two real, public datasets: Meta/WRI global
-   canopy height and Microsoft Global ML Building Footprints. Every value in
-   this layer — tree canopy %, tree-shadow %, building footprint % — is a
-   genuine measurement or a real physics-based simulation, not a synthetic
-   placeholder. This followed a scope change from the original 4-park
-   comparison: Kampala Central Division has few formal parks, so a
-   residential overhead-shade grid is more useful than ranking a handful of
-   parks against each other. The grid lets you view **tree canopy** (static
-   overhead presence), **tree shadow by hour** (a real sun-angle shadow cast
-   from each tree's own measured height — this genuinely varies morning to
-   afternoon), **buildings** (a static footprint, since Uganda's building
-   records carry no height values — see below), or tree-shadow-by-hour
-   **combined** with the building footprint.
+   canopy height and GlobalBuildingAtlas real per-building heights (see
+   "Why GlobalBuildingAtlas, not Microsoft" below). Every value in this
+   layer — tree canopy %, building footprint %, tree-shadow %, building-
+   shadow % — is a genuine measurement or a real physics-based simulation,
+   not a synthetic placeholder. This followed a scope change from the
+   original 4-park comparison: Kampala Central Division has few formal
+   parks, so a residential overhead-shade grid is more useful than ranking
+   a handful of parks against each other. The grid lets you view **tree
+   canopy** or **buildings** (static overhead presence), **tree shadow** or
+   **building shadow by hour** (a real sun-angle shadow cast from each
+   tree's/building's own measured height — both genuinely vary morning to
+   afternoon), or **combined** (tree shadow + building shadow by hour).
 2. **Illustrative 4-park demo.** The original first-version deliverable —
    4 demo park points with a morning/afternoon toggle and hourly shade
    shapes. **Every value in this layer is synthetic** (see "How the
@@ -89,7 +89,7 @@ and central landmarks (Old Kampala, Nakasero, Kololo, City Centre). This is
 a rectangular bbox, **not an official KCCA division boundary**; replacing it
 with a real boundary polygon is listed under "What's still missing."
 
-**Sources (both real, public, no API key or Google Earth Engine needed):**
+**Sources (all real, public, no API key or Google Earth Engine needed):**
 
 - **Canopy height**: Meta/WRI "Global Canopy Height Maps" v1, ~1 m
   resolution, from the public `dataforgood-fb-data` S3 bucket
@@ -99,63 +99,95 @@ with a real boundary polygon is listed under "What's still missing."
   using self-supervised learning and a vision transformer trained on Aerial
   and GEDI Lidar." A cropped copy for this bbox is kept at
   `raw/kampala_central_canopy_height.tif` (2.6 MB).
-- **Building footprints**: Microsoft Global ML Building Footprints, Uganda,
-  quadkey 122323332, from `bfppub.blob.core.windows.net` (dataset-links.csv
-  index). License: CDLA Permissive 2.0. 1,437,159 building records in that
-  tile; 34,467 fall inside the Central Division bbox. **Uganda's records
-  carry no height values** (`height: null` for every building in this tile)
-  — Microsoft's height estimates are concentrated in regions with Vexcel/
-  Maxar coverage that doesn't yet extend to Uganda. This is why the grid
-  shows overhead cover, not a sun-angle shadow.
+- **Building footprints + heights**: GlobalBuildingAtlas (Zhu, Chen, Zhang,
+  Shi & Wang, 2025, *Earth System Science Data* 17(12), 6647–6668,
+  `zhu-xlab/GBA.LoD1` on HuggingFace). 122,917 real buildings fall inside
+  the Central Division bbox, each with a real machine-learning-estimated
+  height (max ~49 m in this area). License: CC BY-NC 4.0 (non-commercial —
+  fine for this demo; flag before any commercial reuse).
 
-**Method** (`scripts/process_kampala_shade.py`):
+**Why GlobalBuildingAtlas, not Microsoft Global ML Building Footprints.**
+This project started with Microsoft's dataset (quadkey 122323332, CDLA
+Permissive 2.0, 34,467 buildings in the bbox), but **every one of its Uganda
+records has `height: null`** — Microsoft's height model only covers regions
+with Vexcel/Maxar stereo imagery, which doesn't extend to Uganda yet. That
+meant buildings could only ever show a static footprint, never a real
+shadow. GlobalBuildingAtlas's heights are machine-learning estimates (not
+survey-grade) but they genuinely exist for this area (confirmed: non-null,
+plausible 2–49 m values) and let buildings get the same real hourly-shadow
+treatment as the canopy layer. The Microsoft-derived files are no longer
+used, but `scripts/fetch_kampala_real_data.sh` and
+`scripts/process_kampala_shade.py` are kept for the canopy half of the
+pipeline (they still produce `canopy_pct` and the base grid) and as a record
+of this decision.
 
-1. Crop the canopy GeoTIFF to the bbox with `gdalwarp` (reprojected to
-   WGS84), then threshold to a binary canopy mask (height ≥ 1 m).
-2. Stream-parse the building footprints (gzipped line-delimited GeoJSON),
-   keep only records inside the bbox, and rasterize them onto the same grid
-   as the canopy mask.
-3. Aggregate both masks into 50 m cells, computing per cell: `canopy_pct`
-   (% of the cell with canopy ≥1 m), `building_pct` (% covered by a building
-   footprint), and `overhead_cover_pct` (`canopy_pct + building_pct`, capped
-   at 100%).
+GlobalBuildingAtlas's practical catch: there is no API or bbox query — the
+whole Africa region ships as a handful of 5°×5° mega-tiles with no finer
+spatial index (the tile covering Kampala is `Polygon/africa/e030_n05_e035_n00.geojson`,
+~9.1 GB, plus the matching height table, ~2.2 GB), and its records are
+**not geographically sorted** (sampling the "region" field at 5/10/.../95%
+through the file came back `UGA/COD/KEN/UGA/UGA/UGA/KEN/KEN/UGA/UGA/UGA` —
+scattered, not clustered), so getting Kampala's buildings out means a full
+streaming pass over both files — see `scripts/fetch_gba_buildings.py`.
 
-`canopy_pct` and `building_pct` are time-invariant: they say what's directly
-overhead at any time, not when or how it shades the ground.
+**Method:**
 
-**Real hourly tree-shadow simulation** (`scripts/compute_canopy_shadow.py`),
-added after initial feedback that shade should vary by time of day and that
-canopy and building contributions should be shown separately:
+1. `scripts/process_kampala_shade.py` crops the canopy GeoTIFF to the bbox
+   with `gdalwarp` (reprojected to WGS84), thresholds it to a binary canopy
+   mask (height ≥ 1 m), and builds the 50 m grid with `canopy_pct` per cell.
+2. `scripts/fetch_gba_buildings.py` streams both GlobalBuildingAtlas files
+   (line-by-line for the 9.1 GB polygon file; `ijson` key-by-key for the
+   2.2 GB height table), keeping only features whose region is `UGA` and
+   whose geometry (reprojected from EPSG:3857) falls in a generous bbox
+   around Kampala — then joins each kept building to its real height.
+3. `scripts/build_gba_building_layer.py` clips those buildings to the exact
+   Central Division bbox (122,917 buildings — about 3.5× more than Microsoft's
+   data showed here, since GlobalBuildingAtlas detects buildings more
+   densely), rasterizes both a footprint mask (→ `building_pct`) and a
+   per-pixel height raster onto the same grid as the canopy mask, and writes
+   the clipped building GeoJSON with each building's real height.
+4. Both `canopy_pct` and `building_pct` are time-invariant: they say what's
+   directly overhead at any time, not when or how it shades the ground.
 
-1. The canopy raster stores a real per-pixel height (0–38 m, measured, not
-   assumed) for every ≥1 m-tall pixel in the bbox.
-2. For each hour (09:00–18:00 EAT) and each distinct height value, compute
-   the sun's real altitude/azimuth for the bbox center (NOAA-style formula,
-   same as the illustrative generator, but here driving a real geometric
-   shadow instead of a fabricated one) on an illustrative calendar date
-   (15 Jan 2026 — the dated part is a modeling choice, standard for any
-   shadow study; the height and the geometry are both real).
-3. Shift that height's binary canopy mask by `height / tan(altitude)` in the
+**Real hourly shadow simulation for BOTH canopy and buildings**
+(`scripts/compute_canopy_shadow.py` and the second half of
+`scripts/build_gba_building_layer.py`), added after feedback that shade
+should vary by time of day and that canopy/building contributions should be
+shown separately:
+
+1. Each raster (canopy height 0–38 m measured; building height 1–49 m
+   measured, rounded to the nearest metre) is grouped into real height
+   buckets.
+2. For each hour (09:00–18:00 EAT) and each height bucket, compute the sun's
+   real altitude/azimuth for the bbox center (NOAA-style formula, same as
+   the illustrative generator, but here driving a real geometric shadow
+   instead of a fabricated one) on an illustrative calendar date (15 Jan
+   2026 — the date is a modeling choice, standard for any shadow study; the
+   heights and the geometry are both real).
+3. Shift that bucket's binary mask by `height / tan(altitude)` in the
    anti-solar direction (flat-ground assumption, no terrain/occlusion), and
-   union all height-buckets' shifted masks into one hourly shadow mask.
-4. Aggregate into the same 50 m cells as the static grid, giving a real,
-   time-varying `tree_shadow_pct` per cell per hour (output as
-   `data/kampala_canopy_shadow_by_hour.json`, values only — reuses the main
-   grid's geometry/order rather than duplicating it 10×).
+   union all buckets' shifted masks into one hourly shadow mask — separately
+   for canopy and for buildings.
+4. Aggregate both into the same 50 m cells as the static grid, giving real,
+   time-varying `tree_shadow_pct` and `building_shadow_pct` per cell per
+   hour (`data/kampala_canopy_shadow_by_hour.json` and
+   `data/kampala_building_shadow_by_hour.json` — values only, reusing the
+   main grid's geometry/order rather than duplicating it 10×).
 
-**Buildings still can't get this treatment**: Uganda's Microsoft building
-records carry no height values, so no building shadow can be computed —
-`building_pct` stays a static footprint, and the UI never implies otherwise
-(see "Grid shows" selector: canopy / tree-shadow-by-hour / buildings /
-combined, each labeled for what it actually is).
+The "Grid shows" selector lets you view canopy / tree-shadow-by-hour /
+buildings / building-shadow-by-hour / combined (tree + building shadow),
+each clearly labeled for what it actually is.
 
-**Reproducing it**: run `scripts/fetch_kampala_real_data.sh` (downloads the
-canopy crop and the ~100+ MB building footprint file into `raw/`, not
-committed — see `.gitignore`), then `python3 scripts/process_kampala_shade.py`
-(writes the static grid + building clip) and
-`python3 scripts/compute_canopy_shadow.py` (writes the hourly tree-shadow
-values). All three scripts are deterministic; nothing in this pipeline is
-synthetic or jittered.
+**Reproducing it**: run `scripts/fetch_kampala_real_data.sh` (canopy crop;
+no longer needs the Microsoft building file), then
+`python3 scripts/process_kampala_shade.py` (static grid + canopy_pct),
+`python3 scripts/compute_canopy_shadow.py` (hourly tree-shadow),
+`python3 scripts/fetch_gba_buildings.py` (streams the two GlobalBuildingAtlas
+mega-tiles into `raw/` — not committed, large and reproducible; budget
+~45–50 minutes depending on connection speed), and
+`python3 scripts/build_gba_building_layer.py` (real building footprints +
+`building_pct` + hourly building-shadow). All scripts are deterministic;
+nothing in this pipeline is synthetic or jittered.
 
 ## How the illustrative park-demo data was generated
 
@@ -234,20 +266,15 @@ with no console errors.
   income data at a unit comparable to the admin boundary above, and a
   cooling-place inventory with fields like the Tainan `cooling_places.geojson`
   (type, hours, amenities).
-- **Building heights for Uganda** — Microsoft's dataset carries `height: null`
-  for every building in this tile, so buildings can't cast a sun-angle
-  shadow, only report a static footprint. **In progress**: GlobalBuildingAtlas
-  (github.com/zhu-xlab/GlobalBuildingAtlas, ESSD 2025, zhu-xlab/GBA.LoD1 on
-  HuggingFace) gives real, machine-learning-estimated per-building heights
-  that appear to cover Uganda (confirmed non-null heights, e.g. 2–6 m, in the
-  tile covering Kampala). Its Africa mega-tile for this area is ~9.1 GB
-  (polygons) + ~2.2 GB (heights) with no finer spatial sub-tiling and no
-  geographic sort order (sampled regions through the file came back
-  UGA/COD/KEN/UGA/UGA/UGA/KEN/KEN/UGA/UGA/UGA — scattered, not clustered), so
-  extracting Kampala's buildings means a full streaming pass over both files
-  (`scripts/fetch_gba_buildings.py`). If this lands, it would upgrade
-  buildings from a static footprint to a real hourly shadow layer like
-  Tainan's, the same way the canopy layer already works.
+- **Building heights are ML-estimated, not survey-grade** — DONE in the sense
+  that buildings now get real hourly shadows (see "Why GlobalBuildingAtlas,
+  not Microsoft"), but GlobalBuildingAtlas's heights come from a monocular
+  height-estimation model (HTC-DC Net per the paper), not a survey or lidar.
+  The paper reports ~97%+ height completeness globally and validates
+  accuracy in the paper's own benchmarks, but a real deliverable should
+  spot-check a sample of Kampala buildings against independent sources
+  (survey, stereo imagery, or site visits) before relying on absolute height
+  values, not just relative shade patterns.
 - **Real park boundaries** — the 4 demo park polygons are illustrative
   circles, not surveyed/digitized boundaries. Need reproducible park
   boundary polygons (e.g. verified OSM ways, or a KCCA parks layer), plus
@@ -268,12 +295,15 @@ with no console errors.
 
 - Desktop and mobile (375×812) widths for both layers.
 - Real-data layer: shade grid (17,956 cells) and building footprints
-  (34,467 real polygons) both load, render, and respond to clicks with
-  correct per-cell/per-building popups; verified against the raw pipeline
+  (122,917 real GlobalBuildingAtlas polygons) both load, render, and respond
+  to clicks with correct per-cell/per-building popups (building popups show
+  each building's real measured height); verified against the raw pipeline
   output via the browser console, not just visually. The "Grid shows"
-  selector (canopy / tree-shadow-by-hour / buildings / combined) and its
-  hour selector were each exercised and confirmed to change the grid's
-  colors, legend title, and popup values correctly.
+  selector (canopy / tree-shadow-by-hour / building-shadow-by-hour /
+  buildings / combined) and its hour selector were each exercised and
+  confirmed to change the grid's colors, legend title, and popup values
+  correctly, including the hourly values genuinely changing with the
+  selected hour for both tree shadow and building shadow.
 - Illustrative layer: all 4 points selectable from the dropdown and the
   ranking list; both overlapping City Square and Constitution Square
   polygons are independently clickable with correct popups; morning/
@@ -292,26 +322,33 @@ with no console errors.
 ## File locations
 
 - `index.html`, `styles.css`, `app.js` — the site.
-- `data/kampala_shade_grid.geojson`, `data/kampala_buildings_clip.geojson` —
-  real-data residential shade grid (static canopy %/building % per cell) and
-  clipped building footprints.
-- `data/kampala_canopy_shadow_by_hour.json` — real hourly tree-shadow % per
-  grid cell (09:00–18:00 EAT), keyed by index into the grid above.
+- `data/kampala_shade_grid.geojson` — residential shade grid (static
+  `canopy_pct`/`building_pct` per cell, both real).
+- `data/kampala_buildings_clip.geojson` — real GlobalBuildingAtlas building
+  footprints clipped to the bbox, each with a real `height_m`.
+- `data/kampala_canopy_shadow_by_hour.json`,
+  `data/kampala_building_shadow_by_hour.json` — real hourly tree-shadow %
+  and building-shadow % per grid cell (09:00–18:00 EAT), each keyed by
+  index into the grid above.
 - `data/parks.geojson`, `data/shadows_HHMM.geojson` (09:00–18:00) —
   generated illustrative park-demo data.
 - `downloads/kampala_park_shade_demo.csv` — illustrative park data as a flat
   download.
 - `raw/kampala_central_canopy_height.tif` — cropped canopy-height GeoTIFF
-  (the building-footprint raw file is not committed; see `.gitignore`).
-- `scripts/fetch_kampala_real_data.sh` — downloads the two real sources into
+  (the GlobalBuildingAtlas raw extraction files are not committed — large
+  and reproducible; see `.gitignore`).
+- `scripts/fetch_kampala_real_data.sh` — downloads the canopy crop into
   `raw/`.
-- `scripts/process_kampala_shade.py` — turns `raw/` into the static grid +
-  building clip above.
+- `scripts/process_kampala_shade.py` — turns the canopy crop into the base
+  grid (`canopy_pct`).
 - `scripts/compute_canopy_shadow.py` — turns the canopy raster into the
   hourly tree-shadow JSON above.
-- `scripts/fetch_gba_buildings.py` — (in progress) streams GlobalBuildingAtlas's
-  Africa mega-tile to extract real Kampala building heights; see "What's
-  still missing."
+- `scripts/fetch_gba_buildings.py` — streams GlobalBuildingAtlas's Africa
+  mega-tile (~9.1 GB + ~2.2 GB) to extract real Kampala building footprints
+  and heights into `raw/`.
+- `scripts/build_gba_building_layer.py` — turns that extraction into the
+  real building footprints, `building_pct`, and hourly building-shadow JSON
+  above.
 - `scripts/generate_kampala_data.py` — regenerates the illustrative park-demo
   data.
 - `Kampala_交接清單.md` — the original handoff checklist this build follows.

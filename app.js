@@ -1,9 +1,12 @@
-// Kampala Park Shade Explorer — demo build.
+// Kampala Shade Explorer — demo build.
 //
 // Two distinct data tiers on this page:
-//   1. REAL — the residential shade grid and building-footprint layers, built
-//      from Meta/WRI canopy height + Microsoft Global ML Building Footprints
-//      (see scripts/process_kampala_shade.py and README.md).
+//   1. REAL — the residential shade grid and building layers. Canopy height
+//      (Meta/WRI) and building height (GlobalBuildingAtlas) are both real,
+//      per-pixel/per-building measurements, so BOTH tree shadow and building
+//      shadow are real hourly sun-angle simulations now — see
+//      scripts/process_kampala_shade.py, scripts/compute_canopy_shadow.py,
+//      scripts/build_gba_building_layer.py and README.md.
 //   2. ILLUSTRATIVE DEMO — the 4-park comparison and its hourly shade shapes,
 //      which use SYNTHETIC values (see scripts/generate_kampala_data.py).
 // Every control and popup below says which tier it belongs to.
@@ -11,14 +14,16 @@
 const DATA = {
   parks: "data/parks.geojson?v=1",
   shadow: (hour) => `data/shadows_${hour}.geojson?v=1`,
-  shadeGrid: "data/kampala_shade_grid.geojson?v=2",
-  buildingsReal: "data/kampala_buildings_clip.geojson?v=1",
+  shadeGrid: "data/kampala_shade_grid.geojson?v=3",
+  buildingsReal: "data/kampala_buildings_clip.geojson?v=2",
   canopyShadowByHour: "data/kampala_canopy_shadow_by_hour.json?v=1",
+  buildingShadowByHour: "data/kampala_building_shadow_by_hour.json?v=1",
 };
 
 const GRID_METRICS = {
-  combined: { label: "Tree shadow (by hour) + buildings", usesHour: true },
+  combined: { label: "Tree + building shadow (by hour, real)", usesHour: true },
   treeshadow: { label: "Tree shadow only (by hour, real)", usesHour: true },
+  buildingshadow: { label: "Building shadow only (by hour, real)", usesHour: true },
   canopy: { label: "Tree canopy (static overhead)", usesHour: false },
   buildings: { label: "Buildings only (static footprint)", usesHour: false },
 };
@@ -41,6 +46,7 @@ const state = {
   buildingsRealData: null,
   buildingsRealLayer: null,
   canopyShadowByHour: null,
+  buildingShadowByHour: null,
   gridMetric: "combined",
   gridHour: "1400",
 };
@@ -152,15 +158,25 @@ function treeShadowPctAt(cellIndex, hour) {
   return row ? row[hi] : null;
 }
 
+function buildingShadowPctAt(cellIndex, hour) {
+  if (!state.buildingShadowByHour) return null;
+  const hi = state.buildingShadowByHour.hours.indexOf(hour);
+  if (hi < 0) return null;
+  const row = state.buildingShadowByHour.cells[cellIndex];
+  return row ? row[hi] : null;
+}
+
 function cellValue(feature, cellIndex, metric, hour) {
   const p = feature.properties;
   if (metric === "canopy") return p.canopy_pct;
   if (metric === "buildings") return p.building_pct;
   const treeShadow = treeShadowPctAt(cellIndex, hour);
   if (metric === "treeshadow") return treeShadow;
+  const buildingShadow = buildingShadowPctAt(cellIndex, hour);
+  if (metric === "buildingshadow") return buildingShadow;
   // combined
-  if (treeShadow === null) return null;
-  return Math.min(100, treeShadow + p.building_pct);
+  if (treeShadow === null || buildingShadow === null) return null;
+  return Math.min(100, treeShadow + buildingShadow);
 }
 
 function gridStyle(feature, cellIndex) {
@@ -181,8 +197,8 @@ function renderGridLegend() {
     ? `${metric.label} — ${state.gridHour.slice(0, 2)}:00 EAT (%)`
     : `${metric.label} (%)`;
   const note = state.gridMetric === "canopy" || state.gridMetric === "buildings"
-    ? "50 m cells, real data, time-invariant."
-    : "50 m cells, real data. Tree shadow is a real per-pixel-height sun-angle simulation; buildings stay a static footprint (Uganda building records carry no height values, so no building shadow can be cast).";
+    ? "50 m cells, real data, time-invariant (static overhead presence, not a shadow)."
+    : "50 m cells, real data. Both tree shadow and building shadow are real sun-angle simulations from each tree's/building's own measured height (Meta/WRI canopy height; GlobalBuildingAtlas building heights).";
   gridLegend.innerHTML = `
     <div class="legend-title">${title}</div>
     ${labels.map((label, index) => `
@@ -194,24 +210,33 @@ function renderGridLegend() {
 }
 
 function gridPopup(properties, cellIndex) {
-  const rows = state.canopyShadowByHour
-    ? state.canopyShadowByHour.hours
-        .map((h, hi) => `<span>Tree shadow ${h.slice(0, 2)}:00</span><strong>${number(state.canopyShadowByHour.cells[cellIndex][hi])}%</strong>`)
-        .join("")
+  const hour = state.gridHour;
+  const hourLabel = `${hour.slice(0, 2)}:00`;
+  const treeNow = treeShadowPctAt(cellIndex, hour);
+  const buildingNow = buildingShadowPctAt(cellIndex, hour);
+  const hourRows = (treeNow !== null || buildingNow !== null)
+    ? `
+      <span>Tree shadow at ${hourLabel}</span><strong>${number(treeNow)}%</strong>
+      <span>Building shadow at ${hourLabel}</span><strong>${number(buildingNow)}%</strong>`
     : "";
   return `
     <div class="popup-title">Shade-grid cell</div>
     <div class="popup-grid">
       <span>Tree canopy ≥1 m (static)</span><strong>${number(properties.canopy_pct)}%</strong>
       <span>Building footprint (static)</span><strong>${number(properties.building_pct)}%</strong>
-      ${rows}
+      ${hourRows}
     </div>
-    <div class="popup-note">Real data: Meta/WRI canopy height v1 (per-pixel height drives the real hourly tree-shadow simulation) + Microsoft Global ML Building Footprints (static footprint only — Uganda building records carry no height values, so no building shadow can be cast).</div>`;
+    <div class="popup-note">Real data: tree shadow and building shadow are both real hourly sun-angle simulations, each from that cell's own measured tree/building heights (Meta/WRI canopy height v1; GlobalBuildingAtlas). Use the "Tree-shadow time" selector to see other hours.</div>`;
 }
 
 async function loadCanopyShadowByHour() {
   if (state.canopyShadowByHour) return;
   state.canopyShadowByHour = await fetchGeoJSON(DATA.canopyShadowByHour, "hourly tree-shadow data");
+}
+
+async function loadBuildingShadowByHour() {
+  if (state.buildingShadowByHour) return;
+  state.buildingShadowByHour = await fetchGeoJSON(DATA.buildingShadowByHour, "hourly building-shadow data");
 }
 
 async function toggleShadeGrid(show) {
@@ -223,7 +248,7 @@ async function toggleShadeGrid(show) {
   if (!state.shadeGridData) {
     state.shadeGridData = await fetchGeoJSON(DATA.shadeGrid, "residential shade grid");
   }
-  await loadCanopyShadowByHour();
+  await Promise.all([loadCanopyShadowByHour(), loadBuildingShadowByHour()]);
   if (!state.shadeGridLayer) {
     let idx = 0;
     state.shadeGridLayer = L.geoJSON(state.shadeGridData, {
@@ -262,6 +287,14 @@ async function toggleBuildingsReal(show) {
     state.buildingsRealLayer = L.geoJSON(state.buildingsRealData, {
       pane: "buildingsReal",
       style: { color: "#4a4a4a", weight: 0.4, fillColor: "#8a8a8a", fillOpacity: 0.55 },
+      onEachFeature(feature, layer) {
+        layer.bindPopup(`
+          <div class="popup-title">Building</div>
+          <div class="popup-grid">
+            <span>Real measured height</span><strong>${number(feature.properties.height_m)} m</strong>
+          </div>
+          <div class="popup-note">Real data: GlobalBuildingAtlas (zhu-xlab/GBA.LoD1, ESSD 2025).</div>`);
+      },
     });
   }
   state.buildingsRealLayer.addTo(map);

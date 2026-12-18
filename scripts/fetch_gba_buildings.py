@@ -122,7 +122,7 @@ def fetch_heights():
     with requests.get(HEIGHT_URL, stream=True) as resp:
         resp.raise_for_status()
         resp.raw.decode_content = True
-        for key, value in ijson.kvitems(resp.raw, ""):
+        for key, value in ijson.kvitems(resp.raw, "", use_float=True):
             n += 1
             if key in wanted_ids:
                 heights[key] = value

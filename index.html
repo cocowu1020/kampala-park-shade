@@ -34,12 +34,13 @@
         </label>
         <label for="grid-metric">Grid shows</label>
         <select id="grid-metric">
-          <option value="combined" selected>Tree shadow (by hour) + buildings</option>
+          <option value="combined" selected>Tree + building shadow (by hour, real)</option>
           <option value="treeshadow">Tree shadow only (by hour, real)</option>
+          <option value="buildingshadow">Building shadow only (by hour, real)</option>
           <option value="canopy">Tree canopy (static overhead)</option>
           <option value="buildings">Buildings only (static footprint)</option>
         </select>
-        <label for="grid-hour">Tree-shadow time (EAT)</label>
+        <label for="grid-hour">Shade time (EAT)</label>
         <select id="grid-hour">
           <option value="0900">09:00</option>
           <option value="1000">10:00</option>
@@ -57,11 +58,11 @@
           <span>Building outlines (overlay)</span>
         </label>
         <p class="control-note">
-          50 m grid over Kampala Central Division. Tree shadow is a real
-          per-pixel-height sun-angle simulation from Meta/WRI canopy height.
-          Buildings stay a static footprint — Uganda building records have no
-          height values, so no building shadow can be cast. See README for
-          sources and method.
+          50 m grid over Kampala Central Division. Both tree shadow and
+          building shadow are real hourly sun-angle simulations, each from
+          that cell's own measured height (Meta/WRI canopy height;
+          GlobalBuildingAtlas building heights). See README for sources and
+          method.
         </p>
       </section>
 
