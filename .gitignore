@@ -3,3 +3,8 @@
 # scripts/fetch_kampala_real_data.sh — not committed.
 raw/buildings_122323332.csv.gz
 raw/_ms_dataset_links.csv
+
+# GlobalBuildingAtlas intermediate extraction output (reproducible via
+# scripts/fetch_gba_buildings.py, large and not a final data/ product).
+raw/gba_kampala_buildings.ndjson
+raw/gba_kampala_heights.json

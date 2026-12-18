@@ -11,8 +11,16 @@
 const DATA = {
   parks: "data/parks.geojson?v=1",
   shadow: (hour) => `data/shadows_${hour}.geojson?v=1`,
-  shadeGrid: "data/kampala_shade_grid.geojson?v=1",
+  shadeGrid: "data/kampala_shade_grid.geojson?v=2",
   buildingsReal: "data/kampala_buildings_clip.geojson?v=1",
+  canopyShadowByHour: "data/kampala_canopy_shadow_by_hour.json?v=1",
+};
+
+const GRID_METRICS = {
+  combined: { label: "Tree shadow (by hour) + buildings", usesHour: true },
+  treeshadow: { label: "Tree shadow only (by hour, real)", usesHour: true },
+  canopy: { label: "Tree canopy (static overhead)", usesHour: false },
+  buildings: { label: "Buildings only (static footprint)", usesHour: false },
 };
 
 const palettes = {
@@ -32,6 +40,9 @@ const state = {
   shadeGridLayer: null,
   buildingsRealData: null,
   buildingsRealLayer: null,
+  canopyShadowByHour: null,
+  gridMetric: "combined",
+  gridHour: "1400",
 };
 
 // Not preferCanvas: a full-map-sized <canvas> per pane blocks clicks to any
@@ -129,28 +140,78 @@ function gridColor(value) {
   return palettes.grid[4];
 }
 
+function hourIndex(hour) {
+  return state.canopyShadowByHour ? state.canopyShadowByHour.hours.indexOf(hour) : -1;
+}
+
+function treeShadowPctAt(cellIndex, hour) {
+  if (!state.canopyShadowByHour) return null;
+  const hi = hourIndex(hour);
+  if (hi < 0) return null;
+  const row = state.canopyShadowByHour.cells[cellIndex];
+  return row ? row[hi] : null;
+}
+
+function cellValue(feature, cellIndex, metric, hour) {
+  const p = feature.properties;
+  if (metric === "canopy") return p.canopy_pct;
+  if (metric === "buildings") return p.building_pct;
+  const treeShadow = treeShadowPctAt(cellIndex, hour);
+  if (metric === "treeshadow") return treeShadow;
+  // combined
+  if (treeShadow === null) return null;
+  return Math.min(100, treeShadow + p.building_pct);
+}
+
+function gridStyle(feature, cellIndex) {
+  return {
+    color: "#355e3b",
+    weight: 0.15,
+    opacity: 0.35,
+    fillColor: gridColor(cellValue(feature, cellIndex, state.gridMetric, state.gridHour)),
+    fillOpacity: 0.62,
+  };
+}
+
 function renderGridLegend() {
   const gridLegend = document.getElementById("grid-legend");
   const labels = ["0–20", ">20–40", ">40–60", ">60–80", ">80–100"];
+  const metric = GRID_METRICS[state.gridMetric];
+  const title = metric.usesHour
+    ? `${metric.label} — ${state.gridHour.slice(0, 2)}:00 EAT (%)`
+    : `${metric.label} (%)`;
+  const note = state.gridMetric === "canopy" || state.gridMetric === "buildings"
+    ? "50 m cells, real data, time-invariant."
+    : "50 m cells, real data. Tree shadow is a real per-pixel-height sun-angle simulation; buildings stay a static footprint (Uganda building records carry no height values, so no building shadow can be cast).";
   gridLegend.innerHTML = `
-    <div class="legend-title">Overhead cover (%, real data)</div>
+    <div class="legend-title">${title}</div>
     ${labels.map((label, index) => `
       <div class="legend-row">
         <span class="legend-swatch" style="background:${palettes.grid[index]}"></span>
         <span>${label}</span>
       </div>`).join("")}
-    <div class="legend-note">50 m cells: canopy ≥1 m + building footprint, capped at 100%. Real data, not a time-of-day shadow.</div>`;
+    <div class="legend-note">${note}</div>`;
 }
 
-function gridPopup(properties) {
+function gridPopup(properties, cellIndex) {
+  const rows = state.canopyShadowByHour
+    ? state.canopyShadowByHour.hours
+        .map((h, hi) => `<span>Tree shadow ${h.slice(0, 2)}:00</span><strong>${number(state.canopyShadowByHour.cells[cellIndex][hi])}%</strong>`)
+        .join("")
+    : "";
   return `
     <div class="popup-title">Shade-grid cell</div>
     <div class="popup-grid">
-      <span>Tree canopy ≥1 m</span><strong>${number(properties.canopy_pct)}%</strong>
-      <span>Building footprint</span><strong>${number(properties.building_pct)}%</strong>
-      <span>Overhead cover (combined)</span><strong>${number(properties.overhead_cover_pct)}%</strong>
+      <span>Tree canopy ≥1 m (static)</span><strong>${number(properties.canopy_pct)}%</strong>
+      <span>Building footprint (static)</span><strong>${number(properties.building_pct)}%</strong>
+      ${rows}
     </div>
-    <div class="popup-note">Real data: Meta/WRI canopy height v1 + Microsoft Global ML Building Footprints. This is overhead cover, not a sun-angle shadow simulation (Uganda building records carry no height values).</div>`;
+    <div class="popup-note">Real data: Meta/WRI canopy height v1 (per-pixel height drives the real hourly tree-shadow simulation) + Microsoft Global ML Building Footprints (static footprint only — Uganda building records carry no height values, so no building shadow can be cast).</div>`;
+}
+
+async function loadCanopyShadowByHour() {
+  if (state.canopyShadowByHour) return;
+  state.canopyShadowByHour = await fetchGeoJSON(DATA.canopyShadowByHour, "hourly tree-shadow data");
 }
 
 async function toggleShadeGrid(show) {
@@ -162,24 +223,31 @@ async function toggleShadeGrid(show) {
   if (!state.shadeGridData) {
     state.shadeGridData = await fetchGeoJSON(DATA.shadeGrid, "residential shade grid");
   }
+  await loadCanopyShadowByHour();
   if (!state.shadeGridLayer) {
+    let idx = 0;
     state.shadeGridLayer = L.geoJSON(state.shadeGridData, {
       pane: "shadeGrid",
-      style: (feature) => ({
-        color: "#355e3b",
-        weight: 0.15,
-        opacity: 0.35,
-        fillColor: gridColor(feature.properties.overhead_cover_pct),
-        fillOpacity: 0.62,
-      }),
+      style: (feature) => gridStyle(feature, feature.__cellIndex),
       onEachFeature(feature, layer) {
-        layer.bindPopup(gridPopup(feature.properties), { maxWidth: 320 });
+        feature.__cellIndex = idx;
+        layer.bindPopup(gridPopup(feature.properties, idx), { maxWidth: 340 });
+        idx += 1;
       },
     });
   }
   state.shadeGridLayer.addTo(map);
   renderGridLegend();
   document.getElementById("grid-legend").classList.remove("hidden");
+}
+
+function updateGridDisplay() {
+  if (!state.shadeGridLayer) return;
+  state.shadeGridLayer.eachLayer((layer) => {
+    layer.setStyle(gridStyle(layer.feature, layer.feature.__cellIndex));
+    if (layer.getPopup()) layer.setPopupContent(gridPopup(layer.feature.properties, layer.feature.__cellIndex));
+  });
+  renderGridLegend();
 }
 
 async function toggleBuildingsReal(show) {
@@ -394,6 +462,15 @@ document.getElementById("show-shade-grid").addEventListener("change", (event) =>
 });
 document.getElementById("show-buildings-real").addEventListener("change", (event) => {
   toggleBuildingsReal(event.target.checked).catch(handleError);
+});
+document.getElementById("grid-metric").addEventListener("change", (event) => {
+  state.gridMetric = event.target.value;
+  document.getElementById("grid-hour").disabled = !GRID_METRICS[state.gridMetric].usesHour;
+  updateGridDisplay();
+});
+document.getElementById("grid-hour").addEventListener("change", (event) => {
+  state.gridHour = event.target.value;
+  updateGridDisplay();
 });
 document.getElementById("show-parks").addEventListener("change", (event) => {
   toggleParks(event.target.checked);

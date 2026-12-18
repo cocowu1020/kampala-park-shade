@@ -30,17 +30,38 @@
         <span class="section-label">Residential shade (real data)</span>
         <label class="toggle-row">
           <input id="show-shade-grid" type="checkbox" checked>
-          <span>Shade grid — canopy + buildings</span>
+          <span>Shade grid</span>
         </label>
+        <label for="grid-metric">Grid shows</label>
+        <select id="grid-metric">
+          <option value="combined" selected>Tree shadow (by hour) + buildings</option>
+          <option value="treeshadow">Tree shadow only (by hour, real)</option>
+          <option value="canopy">Tree canopy (static overhead)</option>
+          <option value="buildings">Buildings only (static footprint)</option>
+        </select>
+        <label for="grid-hour">Tree-shadow time (EAT)</label>
+        <select id="grid-hour">
+          <option value="0900">09:00</option>
+          <option value="1000">10:00</option>
+          <option value="1100">11:00</option>
+          <option value="1200">12:00</option>
+          <option value="1300">13:00</option>
+          <option value="1400" selected>14:00</option>
+          <option value="1500">15:00</option>
+          <option value="1600">16:00</option>
+          <option value="1700">17:00</option>
+          <option value="1800">18:00</option>
+        </select>
         <label class="toggle-row">
           <input id="show-buildings-real" type="checkbox">
-          <span>Building footprints</span>
+          <span>Building outlines (overlay)</span>
         </label>
         <p class="control-note">
-          50 m grid over Kampala Central Division from Meta/WRI canopy-height
-          (≥1 m) and Microsoft Global ML Building Footprints. Shows overhead
-          cover, not a time-of-day shadow — Uganda building records have no
-          height values yet. See README for sources and method.
+          50 m grid over Kampala Central Division. Tree shadow is a real
+          per-pixel-height sun-angle simulation from Meta/WRI canopy height.
+          Buildings stay a static footprint — Uganda building records have no
+          height values, so no building shadow can be cast. See README for
+          sources and method.
         </p>
       </section>
 
