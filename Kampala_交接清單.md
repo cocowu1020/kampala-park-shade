@@ -14,9 +14,19 @@
 使用者指出兩點：(1) 真實遮蔭應該隨早／午時段變化，目前網格是靜態「正午 overhead cover」；(2) 樹冠遮蔭與建物遮蔭應分開顯示，不要合併成單一 `overhead_cover_pct`。
 
 回應方向：
-- 樹冠高度（Meta/WRI）是逐像素真實高度值，可用太陽方位角／仰角做真實逐小時「樹冠陰影」投射（依高度分桶後整塊位移遮罩），不是合成資料。
-- 建物因 Uganda 無高度值，仍無法做真實陰影，只能維持「建物覆蓋（footprint）」這個與時段無關的靜態量——這點要在 UI 上清楚區分於樹冠陰影之外，不可暗示建物也有逐小時變化。
-- UI 要讓使用者能分別看「樹冠」「建物」「合併」三種檢視，而不是只有合併後的單一圖層。
+- 樹冠高度（Meta/WRI）是逐像素真實高度值，可用太陽方位角／仰角做真實逐小時「樹冠陰影」投射（依高度分桶後整塊位移遮罩），不是合成資料。✅ 已完成，見 `scripts/compute_canopy_shadow.py` 與 `data/kampala_canopy_shadow_by_hour.json`，已上線。
+- 建物因 Uganda 無高度值，仍無法做真實陰影，只能維持「建物覆蓋（footprint）」這個與時段無關的靜態量——這點要在 UI 上清楚區分於樹冠陰影之外，不可暗示建物也有逐小時變化。✅ 已完成（UI 文字與圖例皆已區分）。
+- UI 要讓使用者能分別看「樹冠」「建物」「合併」三種檢視，而不是只有合併後的單一圖層。✅ 已完成，`index.html` 新增「Grid shows」下拉選單（canopy / tree-shadow-by-hour / buildings / combined）+ 專屬 hour 選單。
+
+### 建物真實高度：改用 GlobalBuildingAtlas（使用者提議，進行中）
+
+使用者提議改用 https://github.com/zhu-xlab/GlobalBuildingAtlas（ESSD 2025 論文，`zhu-xlab/GBA.LoD1` on HuggingFace）取代 Microsoft Building Footprints 做建物高度。已確認：
+- 涵蓋 Uganda，且該區塊有非 null 的真實建物高度值（抽樣看到 2–6m 等合理數值），來源標記為 Google Open Buildings 衍生。
+- 涵蓋 Kampala 的那塊非洲 mega-tile 沒有更細的空間切片：`Polygon/africa/e030_n05_e035_n00.geojson` 約 9.1GB，對應高度表 `LoD1/africa/e030_n05_e035_n00.json` 約 2.2GB。
+- 已確認該檔案內的 region 欄位不是依地理位置排序（抽樣 5%/10%/...95% 得到 UGA/COD/KEN/UGA/UGA/UGA/KEN/KEN/UGA/UGA/UGA，散落各處），所以無法用 bisection 只抓 Kampala 區域，只能整檔 streaming 掃過。
+- 本機下載速度約 3.7MB/s，估計整個流程（9.1GB + 2.2GB）約需 45–50 分鐘，已於背景執行 `scripts/fetch_gba_buildings.py`（streaming 篩選，不需整檔落地）。
+
+若此對話中斷時這步還沒做完：檢查 `raw/gba_kampala_buildings.ndjson` 和 `raw/gba_kampala_heights.json` 是否都已產生且不再變動（檔案大小穩定），若有，表示抓取完成，下一步是寫一支類似 `compute_canopy_shadow.py` 的腳本，用建物真實高度做建物版的逐小時陰影，取代目前靜態 `building_pct`。若兩個檔案都不存在或還在變大，表示還在背景抓取中，可重新執行 `python3 scripts/fetch_gba_buildings.py`（會重新開始，無斷點續傳）。
 
 若本次對話在做完這些之前中斷，下方「資料與檔案現況」會標注實際完成到哪裡，請先讀該段再繼續。
 
@@ -57,9 +67,11 @@ City Square 和 Constitution Square 在部分資料中有名稱重疊。首版�
 
 ## 資料與檔案現況（即時更新，若對話中斷以此為準）
 
-狀態：進行中，尚未完成「進行中」段落所述的分層與逐小時樹冠陰影。目前線上版本（`main` 分支，已推送且 Pages 已生效）仍是：`data/kampala_shade_grid.geojson` 單一靜態 `overhead_cover_pct`（= `canopy_pct + building_pct`，兩者雖然都存在於每個 cell 的 properties，但網站上只畫合併後的顏色，沒有分開的圖層切換；也沒有逐小時樹冠陰影，時段切換只影響左側示範公園圖層，不影響真實資料網格）。
+狀態（2026-12-18 更新）：樹冠／建物分層＋真實逐小時樹冠陰影已完成並上線（commit f59c80c，Pages 已生效）。目前線上版本：`index.html` 有「Grid shows」選單可切換 canopy / tree-shadow-by-hour（真實逐小時樹冠陰影）/ buildings / combined，各自有專屬圖例與 hour 選單，已實測桌面＋手機寬度皆正常。
 
-若接下來的工作尚未完成，請以 git log（`cocowu1020/kampala-park-shade`）最新 commit 訊息與本檔案此段文字為準，不要假設已經做完分層或逐小時陰影。
+尚未完成：建物版的真實逐小時陰影（因 Microsoft 建物資料無高度值而卡住，見上方「建物真實高度：改用 GlobalBuildingAtlas」段落）。此項工作已啟動背景下載（`scripts/fetch_gba_buildings.py`），若此對話中斷，請先執行 `ls -la raw/gba_kampala_buildings.ndjson raw/gba_kampala_heights.json` 確認抓取完成度，再決定是否要繼續寫建物陰影腳本，或維持目前「buildings = 靜態 footprint」的做法並在 README 說明原因。
+
+若接下來的工作尚未完成，請以 git log（`cocowu1020/kampala-park-shade`）最新 commit 訊息與本檔案此段文字為準。
 
 ## 交付驗收
 
