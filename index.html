@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive demo map of park shade and heat risk in Kampala (illustrative demo data).">
+  <title>Kampala Park Shade Explorer</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  >
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Kampala Park Shade Explorer</h1>
+      <p>Demo: 4 Kampala Central Division parks · Illustrative demo data, 15 Jan 2026 · Times in EAT (UTC+3)</p>
+    </div>
+    <button id="panel-toggle" class="panel-toggle" type="button" aria-controls="sidebar" aria-expanded="true">
+      Layers
+    </button>
+  </header>
+
+  <main class="app-shell">
+    <aside id="sidebar" class="sidebar">
+      <section class="control-section">
+        <label for="park-search">Find a park</label>
+        <select id="park-search">
+          <option value="">All parks</option>
+        </select>
+      </section>
+
+      <section class="control-section">
+        <span class="section-label">Heat-risk period</span>
+        <div class="segmented" role="group" aria-label="Heat-risk period">
+          <button type="button" class="metric-button active" data-metric="morning">Morning</button>
+          <button type="button" class="metric-button" data-metric="afternoon">Afternoon</button>
+        </div>
+      </section>
+
+      <section class="control-section layer-options">
+        <span class="section-label">Map layers</span>
+        <label class="toggle-row">
+          <input id="show-parks" type="checkbox" checked>
+          <span>Parks / heat risk</span>
+        </label>
+        <label class="toggle-row">
+          <input id="show-shadows" type="checkbox" checked>
+          <span>Shade shapes (illustrative)</span>
+        </label>
+      </section>
+
+      <section class="control-section shadow-time">
+        <label for="shadow-hour">Shade time (EAT)</label>
+        <select id="shadow-hour">
+          <option value="0900">09:00</option>
+          <option value="1000">10:00</option>
+          <option value="1100">11:00</option>
+          <option value="1200">12:00</option>
+          <option value="1300">13:00</option>
+          <option value="1400" selected>14:00</option>
+          <option value="1500">15:00</option>
+          <option value="1600">16:00</option>
+          <option value="1700">17:00</option>
+          <option value="1800">18:00</option>
+        </select>
+      </section>
+
+      <section class="control-section layer-options">
+        <span class="section-label">Not yet available for Kampala</span>
+        <p class="control-note">
+          Administrative-district population, income and cooling-access-gap layers need
+          confirmed Kampala GIS/census data and method sign-off before they can be added.
+          See the project README for the data still required.
+        </p>
+      </section>
+
+      <section class="ranking-section">
+        <div class="ranking-heading">
+          <h2>Highest heat risk</h2>
+          <span id="ranking-period">09:00–10:00</span>
+        </div>
+        <ol id="ranking-list" class="ranking-list"></ol>
+      </section>
+
+      <a class="download-link" href="downloads/kampala_park_shade_demo.csv?v=1" download>Download illustrative demo data (CSV)</a>
+    </aside>
+
+    <section class="map-region" aria-label="Interactive map">
+      <div id="map"></div>
+      <div id="loading-status" class="loading-status" role="status" aria-live="polite">Loading map data…</div>
+      <div id="legend" class="map-legend"></div>
+      <div id="data-banner" class="data-banner">Illustrative demo data — not measured Kampala shade or heat-risk values</div>
+    </section>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
