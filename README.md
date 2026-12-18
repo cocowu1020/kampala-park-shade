@@ -31,13 +31,21 @@ called.
 
 ## Deploying to GitHub Pages
 
-1. Push this `Uganda demo/` folder's contents to a GitHub repository (either
-   its own repo, matching the Tainan demo's one-repo-per-site pattern, or a
-   subfolder if you prefer — adjust the Pages "source" setting accordingly).
-2. In the repo's **Settings → Pages**, set the source branch (e.g. `main`)
-   and folder (`/` if this folder is the repo root).
-3. Confirm the target repo with the project owner before pushing, since
-   publishing makes the page public.
+Live demo: **https://cocowu1020.github.io/kampala-park-shade/**
+
+This folder's contents are pushed to
+[github.com/cocowu1020/kampala-park-shade](https://github.com/cocowu1020/kampala-park-shade)
+(`main` branch, repo root), matching the Tainan demo's one-repo-per-site
+pattern, with GitHub Pages serving directly from that branch/path. To
+redeploy after local changes:
+
+```bash
+git add -A
+git commit -m "describe the change"
+git push
+```
+
+Pages rebuilds automatically a short while after each push to `main`.
 
 ## Park points used in this demo
 
