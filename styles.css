@@ -252,7 +252,7 @@ input:focus-visible {
   z-index: 800;
   top: 12px;
   left: 12px;
-  max-width: 260px;
+  max-width: 300px;
   padding: 6px 10px;
   color: #6a3b00;
   background: rgba(255, 244, 222, 0.96);
@@ -278,6 +278,11 @@ input:focus-visible {
 }
 
 .map-legend.hidden { display: none; }
+
+.grid-legend {
+  bottom: 220px;
+  width: 210px;
+}
 
 .legend-title {
   margin-bottom: 7px;
@@ -334,5 +339,6 @@ input:focus-visible {
   .sidebar.open { transform: translateX(0); }
   .map-region { height: 100%; }
   .map-legend { right: 8px; bottom: 18px; }
-  .data-banner { max-width: 200px; font-size: 10px; }
+  .grid-legend { bottom: 210px; }
+  .data-banner { max-width: 220px; font-size: 10px; }
 }

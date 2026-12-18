@@ -1,16 +1,24 @@
 // Kampala Park Shade Explorer — demo build.
-// All shade/heat-risk values and shade-shape polygons in data/ are SYNTHETIC
-// (see scripts/generate_kampala_data.py and README.md). Only the park
-// coordinates and source links are real.
+//
+// Two distinct data tiers on this page:
+//   1. REAL — the residential shade grid and building-footprint layers, built
+//      from Meta/WRI canopy height + Microsoft Global ML Building Footprints
+//      (see scripts/process_kampala_shade.py and README.md).
+//   2. ILLUSTRATIVE DEMO — the 4-park comparison and its hourly shade shapes,
+//      which use SYNTHETIC values (see scripts/generate_kampala_data.py).
+// Every control and popup below says which tier it belongs to.
 
 const DATA = {
   parks: "data/parks.geojson?v=1",
   shadow: (hour) => `data/shadows_${hour}.geojson?v=1`,
+  shadeGrid: "data/kampala_shade_grid.geojson?v=1",
+  buildingsReal: "data/kampala_buildings_clip.geojson?v=1",
 };
 
 const palettes = {
   morning: ["#1a9850", "#91cf60", "#fee08b", "#fc8d59", "#d73027"],
   afternoon: ["#1a9850", "#91cf60", "#fee08b", "#fc8d59", "#d73027"],
+  grid: ["#ffffcc", "#c2e699", "#78c679", "#238443", "#005a32"],
 };
 
 const state = {
@@ -20,10 +28,17 @@ const state = {
   parkLayersById: new Map(),
   shadowLayers: new Map(),
   currentShadowLayer: null,
+  shadeGridData: null,
+  shadeGridLayer: null,
+  buildingsRealData: null,
+  buildingsRealLayer: null,
 };
 
+// Not preferCanvas: a full-map-sized <canvas> per pane blocks clicks to any
+// pane beneath it, even where it is visually empty (this bit the shade grid,
+// which sits under the "shadows" pane). SVG lets clicks pass through empty
+// space to the layer actually underneath.
 const map = L.map("map", {
-  preferCanvas: true,
   zoomControl: false,
   minZoom: 10,
 }).setView([0.325, 32.588], 14);
@@ -52,6 +67,10 @@ L.control.layers(
   { position: "topright", collapsed: true },
 ).addTo(map);
 
+map.createPane("shadeGrid");
+map.getPane("shadeGrid").style.zIndex = 350;
+map.createPane("buildingsReal");
+map.getPane("buildingsReal").style.zIndex = 460;
 map.createPane("shadows");
 map.getPane("shadows").style.zIndex = 430;
 map.createPane("parks");
@@ -98,6 +117,86 @@ function number(value, digits = 1) {
 function classColor(classValue, palette) {
   const index = Math.max(0, Math.min(4, Number(classValue) - 1));
   return palette[index];
+}
+
+function gridColor(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return "#b8bec2";
+  if (parsed <= 20) return palettes.grid[0];
+  if (parsed <= 40) return palettes.grid[1];
+  if (parsed <= 60) return palettes.grid[2];
+  if (parsed <= 80) return palettes.grid[3];
+  return palettes.grid[4];
+}
+
+function renderGridLegend() {
+  const gridLegend = document.getElementById("grid-legend");
+  const labels = ["0–20", ">20–40", ">40–60", ">60–80", ">80–100"];
+  gridLegend.innerHTML = `
+    <div class="legend-title">Overhead cover (%, real data)</div>
+    ${labels.map((label, index) => `
+      <div class="legend-row">
+        <span class="legend-swatch" style="background:${palettes.grid[index]}"></span>
+        <span>${label}</span>
+      </div>`).join("")}
+    <div class="legend-note">50 m cells: canopy ≥1 m + building footprint, capped at 100%. Real data, not a time-of-day shadow.</div>`;
+}
+
+function gridPopup(properties) {
+  return `
+    <div class="popup-title">Shade-grid cell</div>
+    <div class="popup-grid">
+      <span>Tree canopy ≥1 m</span><strong>${number(properties.canopy_pct)}%</strong>
+      <span>Building footprint</span><strong>${number(properties.building_pct)}%</strong>
+      <span>Overhead cover (combined)</span><strong>${number(properties.overhead_cover_pct)}%</strong>
+    </div>
+    <div class="popup-note">Real data: Meta/WRI canopy height v1 + Microsoft Global ML Building Footprints. This is overhead cover, not a sun-angle shadow simulation (Uganda building records carry no height values).</div>`;
+}
+
+async function toggleShadeGrid(show) {
+  if (!show) {
+    if (state.shadeGridLayer) map.removeLayer(state.shadeGridLayer);
+    document.getElementById("grid-legend").classList.add("hidden");
+    return;
+  }
+  if (!state.shadeGridData) {
+    state.shadeGridData = await fetchGeoJSON(DATA.shadeGrid, "residential shade grid");
+  }
+  if (!state.shadeGridLayer) {
+    state.shadeGridLayer = L.geoJSON(state.shadeGridData, {
+      pane: "shadeGrid",
+      style: (feature) => ({
+        color: "#355e3b",
+        weight: 0.15,
+        opacity: 0.35,
+        fillColor: gridColor(feature.properties.overhead_cover_pct),
+        fillOpacity: 0.62,
+      }),
+      onEachFeature(feature, layer) {
+        layer.bindPopup(gridPopup(feature.properties), { maxWidth: 320 });
+      },
+    });
+  }
+  state.shadeGridLayer.addTo(map);
+  renderGridLegend();
+  document.getElementById("grid-legend").classList.remove("hidden");
+}
+
+async function toggleBuildingsReal(show) {
+  if (!show) {
+    if (state.buildingsRealLayer) map.removeLayer(state.buildingsRealLayer);
+    return;
+  }
+  if (!state.buildingsRealData) {
+    state.buildingsRealData = await fetchGeoJSON(DATA.buildingsReal, "building footprints");
+  }
+  if (!state.buildingsRealLayer) {
+    state.buildingsRealLayer = L.geoJSON(state.buildingsRealData, {
+      pane: "buildingsReal",
+      style: { color: "#4a4a4a", weight: 0.4, fillColor: "#8a8a8a", fillOpacity: 0.55 },
+    });
+  }
+  state.buildingsRealLayer.addTo(map);
 }
 
 function parkClass(properties) {
@@ -290,6 +389,12 @@ document.getElementById("ranking-list").addEventListener("click", (event) => {
   if (button) zoomToPark(button.dataset.parkId);
 });
 
+document.getElementById("show-shade-grid").addEventListener("change", (event) => {
+  toggleShadeGrid(event.target.checked).catch(handleError);
+});
+document.getElementById("show-buildings-real").addEventListener("change", (event) => {
+  toggleBuildingsReal(event.target.checked).catch(handleError);
+});
 document.getElementById("show-parks").addEventListener("change", (event) => {
   toggleParks(event.target.checked);
 });
@@ -309,6 +414,6 @@ function handleError(error) {
   setStatus(error.message || "A map layer could not be loaded.");
 }
 
-Promise.all([loadParks(), updateShadowLayer()])
+Promise.all([loadParks(), updateShadowLayer(), toggleShadeGrid(true)])
   .then(() => setStatus(""))
   .catch(handleError);

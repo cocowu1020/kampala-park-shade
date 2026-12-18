@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Interactive demo map of park shade and heat risk in Kampala (illustrative demo data).">
-  <title>Kampala Park Shade Explorer</title>
+  <meta name="description" content="Kampala Central Division residential shade grid from real canopy-height and building-footprint data, plus an illustrative 4-park shade demo.">
+  <title>Kampala Shade Explorer</title>
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -16,8 +16,8 @@
 <body>
   <header class="app-header">
     <div>
-      <h1>Kampala Park Shade Explorer</h1>
-      <p>Demo: 4 Kampala Central Division parks · Illustrative demo data, 15 Jan 2026 · Times in EAT (UTC+3)</p>
+      <h1>Kampala Shade Explorer</h1>
+      <p>Central Division: real canopy + building shade grid, plus a 4-park illustrative demo · Times in EAT (UTC+3)</p>
     </div>
     <button id="panel-toggle" class="panel-toggle" type="button" aria-controls="sidebar" aria-expanded="true">
       Layers
@@ -26,7 +26,26 @@
 
   <main class="app-shell">
     <aside id="sidebar" class="sidebar">
+      <section class="control-section layer-options">
+        <span class="section-label">Residential shade (real data)</span>
+        <label class="toggle-row">
+          <input id="show-shade-grid" type="checkbox" checked>
+          <span>Shade grid — canopy + buildings</span>
+        </label>
+        <label class="toggle-row">
+          <input id="show-buildings-real" type="checkbox">
+          <span>Building footprints</span>
+        </label>
+        <p class="control-note">
+          50 m grid over Kampala Central Division from Meta/WRI canopy-height
+          (≥1 m) and Microsoft Global ML Building Footprints. Shows overhead
+          cover, not a time-of-day shadow — Uganda building records have no
+          height values yet. See README for sources and method.
+        </p>
+      </section>
+
       <section class="control-section">
+        <span class="section-label">Illustrative park demo</span>
         <label for="park-search">Find a park</label>
         <select id="park-search">
           <option value="">All parks</option>
@@ -42,10 +61,9 @@
       </section>
 
       <section class="control-section layer-options">
-        <span class="section-label">Map layers</span>
         <label class="toggle-row">
           <input id="show-parks" type="checkbox" checked>
-          <span>Parks / heat risk</span>
+          <span>Parks / heat risk (illustrative)</span>
         </label>
         <label class="toggle-row">
           <input id="show-shadows" type="checkbox" checked>
@@ -72,15 +90,16 @@
       <section class="control-section layer-options">
         <span class="section-label">Not yet available for Kampala</span>
         <p class="control-note">
-          Administrative-district population, income and cooling-access-gap layers need
-          confirmed Kampala GIS/census data and method sign-off before they can be added.
-          See the project README for the data still required.
+          Administrative-division boundaries, population, income and
+          cooling-access-gap layers need confirmed Kampala GIS/census data and
+          method sign-off before they can be added. See the project README for
+          the data still required.
         </p>
       </section>
 
       <section class="ranking-section">
         <div class="ranking-heading">
-          <h2>Highest heat risk</h2>
+          <h2>Highest heat risk (illustrative)</h2>
           <span id="ranking-period">09:00–10:00</span>
         </div>
         <ol id="ranking-list" class="ranking-list"></ol>
@@ -93,7 +112,8 @@
       <div id="map"></div>
       <div id="loading-status" class="loading-status" role="status" aria-live="polite">Loading map data…</div>
       <div id="legend" class="map-legend"></div>
-      <div id="data-banner" class="data-banner">Illustrative demo data — not measured Kampala shade or heat-risk values</div>
+      <div id="grid-legend" class="map-legend grid-legend"></div>
+      <div id="data-banner" class="data-banner">Green grid = real data. Park colors/shade times = illustrative demo.</div>
     </section>
   </main>
 

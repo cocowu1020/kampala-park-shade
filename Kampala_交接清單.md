@@ -1,6 +1,15 @@
 # Kampala Park Shade Explorer 交接清單
 
-## 可直接貼給 Claude 的任務
+## 範圍更新（首版上線後）
+
+首版（4 公園示範、全合成資料）完成並發布後，與使用者討論發現 Kampala Central Division 正式公園數量遠少於 Tainan，單純比較 4 個公園的參考價值有限。改為以「住宅區遮蔭涵蓋率」為主要分析對象，並取得兩組真實公開資料：
+
+- Meta/WRI 全球樹冠高度（1m，v1，`dataforgood-fb-data` S3 公開桶）
+- Microsoft Global ML Building Footprints（Kampala 四分位 quadkey 122323332）
+
+以此建立 Kampala Central Division（bbox 概估，非正式行政邊界）的 50m 真實資料網格（遮蔭率 = 樹冠 + 建物覆蓋，非逐小時陰影模擬，因 Uganda 建物紀錄無高度值）。4 公園示範圖層保留，但明確標示為 illustrative，與真實資料網格並列、視覺與文字上都區分開來。細節與資料來源見 `README.md`。
+
+## 可直接貼給 Claude 的任務（原始，首版用）
 
 請在 `Heat Risk Map/Uganda demo/` 建立 Kampala Park Shade Explorer。以 [Tainan Park Shade Explorer](https://cocowu1020.github.io/tainan-park-shade/) 的互動流程為參考。先閱讀本機 `Tainan_Demo/tainan_park_shade_website/` 的 `index.html`、`app.js`、`styles.css` 和 `data/`，再完成可在本機預覽、可部署到 GitHub Pages 的獨立靜態網站。所有新增檔案放在 `Uganda demo/`。介面使用英文，時間顯示為 Kampala 當地時間 EAT（UTC+3）。
 

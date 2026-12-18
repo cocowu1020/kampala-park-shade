@@ -1,0 +1,5 @@
+# Raw Microsoft Building Footprints download is ~100+ MB (over GitHub's
+# comfortable file-size range) and is reproducible via
+# scripts/fetch_kampala_real_data.sh — not committed.
+raw/buildings_122323332.csv.gz
+raw/_ms_dataset_links.csv
