@@ -42,9 +42,10 @@ Then open `http://localhost:8000/index.html`. The page only needs a plain
 static file server (no build step) because it loads `data/*.geojson` with
 `fetch()`, which most browsers block on a bare `file://` URL.
 
-Network dependency: the page loads Leaflet (JS/CSS) from `unpkg.com` and
-basemap tiles from `server.arcgisonline.com` (Esri). Everything else —
-`index.html`, `styles.css`, `app.js`, and everything in `data/` and
+Network dependency: the page loads Leaflet and MapLibre GL JS (JS/CSS) from
+`unpkg.com` and basemap tiles from `server.arcgisonline.com` (Esri) — the
+MapLibre load only matters if the "3D buildings" toggle is used. Everything
+else — `index.html`, `styles.css`, `app.js`, and everything in `data/` and
 `downloads/` — is served from this folder; no other third-party service is
 called.
 
@@ -234,6 +235,42 @@ randomness is a small seeded jitter per park/hour, seeded by
   out of 4) within the illustrative layer.
 - A persistent on-map banner plus section headers, legends, popups and the
   CSV reiterate which tier each number belongs to.
+- **3D buildings view**: a "3D buildings" toggle switches to a real extruded
+  view of the GlobalBuildingAtlas buildings (true height, colored by height,
+  satellite basemap, tilt/rotate), built with MapLibre GL JS since Leaflet
+  has no good extrusion renderer. See "The 3D view" below.
+
+## The 3D view
+
+GBA.LoD1 ("Level of Detail 1") is literally a 3D-block building dataset —
+footprint + a single flat-roof height per building — so extruding it is a
+natural fit, not a reinterpretation of the data. Leaflet renders in 2D only
+(SVG/Canvas), so this uses **MapLibre GL JS** (open source, WebGL) for a
+real 3D camera with `fill-extrusion`, fed the same `height_m` already used
+for the hourly building-shadow simulation.
+
+Implementation notes:
+
+- The "3D buildings" button swaps a hidden `#map3d` div in to cover the
+  Leaflet map (`#map` stays mounted underneath, so toggling back needs no
+  re-initialization); the MapLibre map itself is created once, lazily, on
+  first use.
+- Basemap: the same Esri World Imagery tiles the 2D map uses, loaded as a
+  plain MapLibre raster source (no vector-tile style or API key needed).
+- Buildings are colored by a height ramp (yellow low → dark red tall) and
+  clickable, popping up each building's real measured height.
+- **A real CSS stacking-context bug, found and fixed during testing**:
+  `#map3d` is later in the DOM than `#map` and MapLibre's canvas was sized
+  and positioned correctly, yet Leaflet's own content (its SVG grid
+  polygons) still rendered on top. Cause: Leaflet's internal panes
+  (`shadeGrid`, `buildingsReal`, `shadows`, `parks`, etc.) carry explicit
+  `z-index` values of 350–460, and `#map` itself had `position: relative`
+  but no `z-index`, so it never formed its own stacking context — those
+  high z-index panes "leaked" out and stacked directly against `#map3d`
+  (z-index auto, effectively 0) at the parent level, winning regardless of
+  DOM order. Fix: give `#map` `z-index: 0; isolation: isolate;` so its
+  internal panes are contained within it, and give `#map3d` its own
+  `z-index: 1` so it reliably paints above `#map` when active.
 
 ## A Leaflet click-handling bug (and the fix)
 

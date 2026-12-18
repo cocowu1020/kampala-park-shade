@@ -132,6 +132,9 @@
 
     <section class="map-region" aria-label="Interactive map">
       <div id="map"></div>
+      <div id="map3d"></div>
+      <button id="view3d-toggle" class="view3d-toggle" type="button">3D buildings</button>
+      <div id="view3d-note" class="view3d-note hidden">Real GlobalBuildingAtlas heights, extruded to true scale and colored by height. Drag to rotate, scroll to tilt/zoom.</div>
       <div id="loading-status" class="loading-status" role="status" aria-live="polite">Loading map data…</div>
       <div id="legend" class="map-legend"></div>
       <div id="grid-legend" class="map-legend grid-legend"></div>
@@ -144,6 +147,8 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="app.js?v=1"></script>
 </body>
 </html>

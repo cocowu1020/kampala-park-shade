@@ -228,7 +228,57 @@ input:focus-visible {
   width: 100%;
   height: 100%;
   background: #dce4e6;
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
 }
+
+#map3d {
+  position: absolute;
+  inset: 0;
+  background: #b9c6cc;
+  display: none;
+  z-index: 1;
+}
+
+#map3d.active { display: block; }
+
+.view3d-toggle {
+  position: absolute;
+  z-index: 900;
+  top: 62px;
+  right: 12px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent-dark, #27434d);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(25, 35, 40, 0.25);
+}
+
+.view3d-toggle:hover { filter: brightness(1.08); }
+
+.view3d-note {
+  position: absolute;
+  z-index: 900;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 320px;
+  padding: 8px 11px;
+  font-size: 12px;
+  color: #243038;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(25, 35, 40, 0.13);
+  text-align: center;
+}
+
+.view3d-note.hidden { display: none; }
 
 .loading-status {
   position: absolute;

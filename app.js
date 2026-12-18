@@ -49,6 +49,8 @@ const state = {
   buildingShadowByHour: null,
   gridMetric: "combined",
   gridHour: "1400",
+  map3d: null,
+  show3D: false,
 };
 
 // Not preferCanvas: a full-map-sized <canvas> per pane blocks clicks to any
@@ -300,6 +302,101 @@ async function toggleBuildingsReal(show) {
   state.buildingsRealLayer.addTo(map);
 }
 
+// Real 3D view of the GlobalBuildingAtlas buildings: Leaflet has no good
+// extrusion renderer, so this uses MapLibre GL JS's fill-extrusion layer
+// instead, fed the same real per-building height_m used for the 2D hourly
+// shadow simulation. Lazy-built on first use; the Leaflet map keeps running
+// underneath and is just hidden while this is shown.
+async function init3DView() {
+  if (state.map3d) return state.map3d;
+  if (!state.buildingsRealData) {
+    state.buildingsRealData = await fetchGeoJSON(DATA.buildingsReal, "building footprints");
+  }
+  const map3d = new maplibregl.Map({
+    container: "map3d",
+    style: {
+      version: 8,
+      sources: {
+        esriImagery: {
+          type: "raster",
+          tiles: [
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          ],
+          tileSize: 256,
+          attribution: "Imagery © Esri and contributors",
+        },
+      },
+      layers: [{ id: "esriImagery", type: "raster", source: "esriImagery" }],
+    },
+    center: [32.588, 0.325],
+    zoom: 15.5,
+    pitch: 60,
+    bearing: -17,
+    maxPitch: 75,
+  });
+  map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+
+  await new Promise((resolve) => map3d.on("load", resolve));
+  map3d.addSource("buildings3d", { type: "geojson", data: state.buildingsRealData });
+  map3d.addLayer({
+    id: "buildings3d-extrusion",
+    type: "fill-extrusion",
+    source: "buildings3d",
+    paint: {
+      "fill-extrusion-height": ["coalesce", ["get", "height_m"], 3],
+      "fill-extrusion-base": 0,
+      "fill-extrusion-opacity": 0.92,
+      "fill-extrusion-color": [
+        "interpolate", ["linear"], ["coalesce", ["get", "height_m"], 0],
+        0, "#ffffb2",
+        5, "#fecc5c",
+        15, "#fd8d3c",
+        30, "#f03b20",
+        50, "#bd0026",
+      ],
+    },
+  });
+
+  const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" });
+  map3d.on("click", "buildings3d-extrusion", (e) => {
+    const h = e.features[0].properties.height_m;
+    popup
+      .setLngLat(e.lngLat)
+      .setHTML(`
+        <div class="popup-title">Building</div>
+        <div class="popup-grid">
+          <span>Real measured height</span><strong>${number(h)} m</strong>
+        </div>
+        <div class="popup-note">Real data: GlobalBuildingAtlas (zhu-xlab/GBA.LoD1, ESSD 2025). Extruded to true height, colored by height.</div>`)
+      .addTo(map3d);
+  });
+  map3d.on("mouseenter", "buildings3d-extrusion", () => { map3d.getCanvas().style.cursor = "pointer"; });
+  map3d.on("mouseleave", "buildings3d-extrusion", () => { map3d.getCanvas().style.cursor = ""; });
+
+  state.map3d = map3d;
+  return map3d;
+}
+
+async function toggle3DView(show) {
+  state.show3D = show;
+  const map3dEl = document.getElementById("map3d");
+  const button = document.getElementById("view3d-toggle");
+  const note = document.getElementById("view3d-note");
+  if (!show) {
+    map3dEl.classList.remove("active");
+    note.classList.add("hidden");
+    button.textContent = "3D buildings";
+    return;
+  }
+  button.textContent = "2D map";
+  setStatus("Loading 3D buildings…");
+  await init3DView();
+  map3dEl.classList.add("active");
+  note.classList.remove("hidden");
+  state.map3d.resize();
+  setStatus("");
+}
+
 function parkClass(properties) {
   return Number(state.metric === "morning" ? properties.morn_class : properties.aft_class);
 }
@@ -517,6 +614,9 @@ document.getElementById("shadow-hour").addEventListener("change", () => {
 document.getElementById("panel-toggle").addEventListener("click", () => {
   const sidebar = document.getElementById("sidebar");
   togglePanel(!sidebar.classList.contains("open"));
+});
+document.getElementById("view3d-toggle").addEventListener("click", () => {
+  toggle3DView(!state.show3D).catch(handleError);
 });
 
 function handleError(error) {
