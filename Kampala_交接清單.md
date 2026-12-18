@@ -18,17 +18,17 @@
 - 建物因 Uganda 無高度值，仍無法做真實陰影，只能維持「建物覆蓋（footprint）」這個與時段無關的靜態量——這點要在 UI 上清楚區分於樹冠陰影之外，不可暗示建物也有逐小時變化。✅ 已完成（UI 文字與圖例皆已區分）。
 - UI 要讓使用者能分別看「樹冠」「建物」「合併」三種檢視，而不是只有合併後的單一圖層。✅ 已完成，`index.html` 新增「Grid shows」下拉選單（canopy / tree-shadow-by-hour / buildings / combined）+ 專屬 hour 選單。
 
-### 建物真實高度：改用 GlobalBuildingAtlas（使用者提議，進行中）
+### 建物真實高度：改用 GlobalBuildingAtlas ✅ 已完成
 
-使用者提議改用 https://github.com/zhu-xlab/GlobalBuildingAtlas（ESSD 2025 論文，`zhu-xlab/GBA.LoD1` on HuggingFace）取代 Microsoft Building Footprints 做建物高度。已確認：
-- 涵蓋 Uganda，且該區塊有非 null 的真實建物高度值（抽樣看到 2–6m 等合理數值），來源標記為 Google Open Buildings 衍生。
-- 涵蓋 Kampala 的那塊非洲 mega-tile 沒有更細的空間切片：`Polygon/africa/e030_n05_e035_n00.geojson` 約 9.1GB，對應高度表 `LoD1/africa/e030_n05_e035_n00.json` 約 2.2GB。
-- 已確認該檔案內的 region 欄位不是依地理位置排序（抽樣 5%/10%/...95% 得到 UGA/COD/KEN/UGA/UGA/UGA/KEN/KEN/UGA/UGA/UGA，散落各處），所以無法用 bisection 只抓 Kampala 區域，只能整檔 streaming 掃過。
-- 本機下載速度約 3.7MB/s，估計整個流程（9.1GB + 2.2GB）約需 45–50 分鐘，已於背景執行 `scripts/fetch_gba_buildings.py`（streaming 篩選，不需整檔落地）。
+使用者提議改用 https://github.com/zhu-xlab/GlobalBuildingAtlas（ESSD 2025 論文，`zhu-xlab/GBA.LoD1` on HuggingFace）取代 Microsoft Building Footprints 做建物高度。結果：
+- 確認涵蓋 Uganda，且該區塊有非 null 的真實建物高度值，來源標記為 Google Open Buildings 衍生。
+- 涵蓋 Kampala 的那塊非洲 mega-tile 沒有更細的空間切片（`Polygon/africa/e030_n05_e035_n00.geojson` 約 9.1GB + 對應高度表約 2.2GB），region 欄位也不是依地理位置排序，所以用 `scripts/fetch_gba_buildings.py` 整檔 streaming 掃過（背景執行，約 10–15 分鐘實際完成，比原估 45–50 分鐘快，可能是這個區域的資料剛好落在檔案前段）。
+- 掃描結果：Central Division bbox 內 122,917 筆真實建物（比 Microsoft 的 34,467 筆多約 3.5 倍，GBA/Google Open Buildings 偵測更密集），100% 都有對應真實高度值（最高約 49m）。
+- `scripts/build_gba_building_layer.py` 用與 `compute_canopy_shadow.py` 相同手法（依高度分桶、依太陽方位角位移遮罩）做出建物版真實逐小時陰影，取代原本的靜態 `building_pct`-only 做法。
+- UI「Grid shows」新增「Building shadow only (by hour, real)」選項，「combined」現在是真正的「樹冠陰影＋建物陰影」（兩者皆為逐小時真實模擬，不再是「樹冠陰影＋靜態建物覆蓋」）。建物彈窗顯示該棟建物的真實高度。
+- 已上線並實測：桌面＋手機寬度、點擊彈窗、切換 hour/metric 皆正常，commit 615ef96。
 
-若此對話中斷時這步還沒做完：檢查 `raw/gba_kampala_buildings.ndjson` 和 `raw/gba_kampala_heights.json` 是否都已產生且不再變動（檔案大小穩定），若有，表示抓取完成，下一步是寫一支類似 `compute_canopy_shadow.py` 的腳本，用建物真實高度做建物版的逐小時陰影，取代目前靜態 `building_pct`。若兩個檔案都不存在或還在變大，表示還在背景抓取中，可重新執行 `python3 scripts/fetch_gba_buildings.py`（會重新開始，無斷點續傳）。
-
-若本次對話在做完這些之前中斷，下方「資料與檔案現況」會標注實際完成到哪裡，請先讀該段再繼續。
+Microsoft 建物資料已完全不再使用；`scripts/process_kampala_shade.py` 保留但只負責樹冠半部（`canopy_pct` + 基礎網格)。
 
 ## 可直接貼給 Claude 的任務（原始，首版用）
 
@@ -67,9 +67,14 @@ City Square 和 Constitution Square 在部分資料中有名稱重疊。首版�
 
 ## 資料與檔案現況（即時更新，若對話中斷以此為準）
 
-狀態（2026-12-18 更新）：樹冠／建物分層＋真實逐小時樹冠陰影已完成並上線（commit f59c80c，Pages 已生效）。目前線上版本：`index.html` 有「Grid shows」選單可切換 canopy / tree-shadow-by-hour（真實逐小時樹冠陰影）/ buildings / combined，各自有專屬圖例與 hour 選單，已實測桌面＋手機寬度皆正常。
+狀態（2026-12-18 更新，commit 615ef96，已推送且 Pages 已生效）：**本次使用者提出的所有項目（遮蔭隨時段變化、樹冠／建物分開顯示、改用 GlobalBuildingAtlas 做真實建物陰影）皆已完成並上線。**
 
-尚未完成：建物版的真實逐小時陰影（因 Microsoft 建物資料無高度值而卡住，見上方「建物真實高度：改用 GlobalBuildingAtlas」段落）。此項工作已啟動背景下載（`scripts/fetch_gba_buildings.py`），若此對話中斷，請先執行 `ls -la raw/gba_kampala_buildings.ndjson raw/gba_kampala_heights.json` 確認抓取完成度，再決定是否要繼續寫建物陰影腳本，或維持目前「buildings = 靜態 footprint」的做法並在 README 說明原因。
+目前線上版本（https://cocowu1020.github.io/kampala-park-shade/）：
+- 「Grid shows」選單：canopy（靜態）／tree-shadow-by-hour（真實逐小時樹冠陰影）／buildingshadow-by-hour（真實逐小時建物陰影）／buildings（靜態 footprint）／combined（樹冠陰影＋建物陰影，兩者皆為逐小時真實模擬）。
+- 建物來源已從 Microsoft（Uganda 無高度值）換成 GlobalBuildingAtlas（122,917 筆真實建物，皆有真實高度，最高約 49m）。
+- 已實測：桌面＋手機寬度、grid cell 點擊彈窗（顯示 tree/building 在目前所選時段的陰影值）、建物 outline 點擊彈窗（顯示真實高度）、切換 metric/hour 皆正確反應，無 console error。
+
+下一步若要再深化（非本次要求，見 README「What's still missing」）：官方行政區邊界（目前仍是手估 bbox）、GlobalBuildingAtlas 高度是 ML 估計非測量值，正式分析前應抽查驗證、人口/所得/降溫圖層。
 
 若接下來的工作尚未完成，請以 git log（`cocowu1020/kampala-park-shade`）最新 commit 訊息與本檔案此段文字為準。
 
