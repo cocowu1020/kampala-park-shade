@@ -44,7 +44,7 @@ static file server (no build step) because it loads `data/*.geojson` with
 
 Network dependency: the page loads Leaflet and MapLibre GL JS (JS/CSS) from
 `unpkg.com` and basemap tiles from `server.arcgisonline.com` (Esri) — the
-MapLibre load only matters if the "3D buildings" toggle is used. Everything
+MapLibre load only matters if the "3D shadows" toggle is used. Everything
 else — `index.html`, `styles.css`, `app.js`, and everything in `data/` and
 `downloads/` — is served from this folder; no other third-party service is
 called.
@@ -235,42 +235,105 @@ randomness is a small seeded jitter per park/hour, seeded by
   out of 4) within the illustrative layer.
 - A persistent on-map banner plus section headers, legends, popups and the
   CSV reiterate which tier each number belongs to.
-- **3D buildings view**: a "3D buildings" toggle switches to a real extruded
-  view of the GlobalBuildingAtlas buildings (true height, colored by height,
-  satellite basemap, tilt/rotate), built with MapLibre GL JS since Leaflet
-  has no good extrusion renderer. See "The 3D view" below.
+- **3D shadow pilots** let you tilt and rotate around buildings and canopy
+  in the Kololo Gardens, Kisenyi and Namuwongo areas, and compare their hourly shadows.
 
-## The 3D view
+## The 3D shadow pilots
 
-GBA.LoD1 ("Level of Detail 1") is literally a 3D-block building dataset —
-footprint + a single flat-roof height per building — so extruding it is a
-natural fit, not a reinterpretation of the data. Leaflet renders in 2D only
-(SVG/Canvas), so this uses **MapLibre GL JS** (open source, WebGL) for a
-real 3D camera with `fill-extrusion`, fed the same `height_m` already used
-for the hourly building-shadow simulation.
+Select **3D shadows** on the map, pick **Kololo Gardens area** or
+**Kisenyi pilot area**, or **Namuwongo pilot area**, and change **Time (EAT)**. Buildings are ochre and
+canopy is green. Purple is building shadow and teal is canopy shadow.
+Use **Buildings** and **Tree canopy** to show or hide the 3D objects.
+The two shadow checkboxes control their ground shadows independently. **Street map** is the default
+3D basemap, with **Satellite imagery** available in the same panel. Select **2D map** to
+return to the Central Division overview.
 
-Implementation notes:
+The 50 m grid summarizes shade across the wider study area. Each 3D scene
+covers a 500 m radius, shown by the dashed line. The centers are Kololo
+Gardens (0.34029° N, 32.59269° E) and an approximate Kisenyi pilot center
+(0.30800° N, 32.57100° E) in Central Division
+([settlement profile](https://sdinet.org/wp-content/uploads/2015/10/THIS.IS_.KISENYI.pdf)).
+The Namuwongo pilot in Makindye Division is centered near the wetland-side
+settlement (0.31100° N, 32.60970° E). [Kampala International University study area](https://irbackend.kiu.ac.ug/server/api/core/bitstreams/f759d3d0-63a3-4e5c-8568-7b4c117e3886/content#page=22).
+Load one scene at a time. Each site file includes roughly 150 m of extra
+source data beyond the pilot radius for shadows that cross the boundary.
 
-- The "3D buildings" button swaps a hidden `#map3d` div in to cover the
-  Leaflet map (`#map` stays mounted underneath, so toggling back needs no
-  re-initialization); the MapLibre map itself is created once, lazily, on
-  first use.
-- Basemap: the same Esri World Imagery tiles the 2D map uses, loaded as a
-  plain MapLibre raster source (no vector-tile style or API key needed).
-- Buildings are colored by a height ramp (yellow low → dark red tall) and
-  clickable, popping up each building's real measured height.
-- **A real CSS stacking-context bug, found and fixed during testing**:
-  `#map3d` is later in the DOM than `#map` and MapLibre's canvas was sized
-  and positioned correctly, yet Leaflet's own content (its SVG grid
-  polygons) still rendered on top. Cause: Leaflet's internal panes
-  (`shadeGrid`, `buildingsReal`, `shadows`, `parks`, etc.) carry explicit
-  `z-index` values of 350–460, and `#map` itself had `position: relative`
-  but no `z-index`, so it never formed its own stacking context — those
-  high z-index panes "leaked" out and stacked directly against `#map3d`
-  (z-index auto, effectively 0) at the parent level, winning regardless of
-  DOM order. Fix: give `#map` `z-index: 0; isolation: isolate;` so its
-  internal panes are contained within it, and give `#map3d` its own
-  `z-index: 1` so it reliably paints above `#map` when active.
+Buildings retain their GlobalBuildingAtlas LoD1 footprints and estimated
+heights. Buildings touching the pilot circle display with complete
+footprints. Green blocks are a canopy surface made from 2 × 2 source
+pixels (approximately 2.4 m cells), using maximum canopy height and
+displaying cells at or above 2 m. The raster does not identify individual
+trunks or tree crowns. Building and tree ground shadows are drawn separately at the native canopy
+raster spacing (approximately 1.2 m pixels) and clipped to the circle.
+Building projections start from vector footprints and their height estimates. Shadows are flat-ground projections for 15 January 2026 from
+09:00 to 18:00 EAT and omit shadows on roofs and other raised surfaces.
+Long shadows originating beyond the source buffer may be missing. The existing
+canopy and building source crop covers the full Namuwongo circle, but truncates
+about 45–60 m of its eastern buffer. Shade from obstacles in that strip is absent.
+
+Regenerate the site files with `python -B scripts/build_3d_pilots.py`
+using NumPy, rasterio and Shapely. The script reads the existing GBA
+GeoJSON and canopy GeoTIFF. The website uses MapLibre GL JS and
+Esri World Street Map and World Imagery for the 3D view.
+
+## Satellite surface temperature in the 3D pilots
+
+Enable **Land surface temperature** and choose an **Overpass** in the 3D controls.
+The Landsat option uses Landsat 9 Collection 2 Level 2 scene
+`LC09_L2SP_171060_20260116_02_T1`, acquired 16 January 2026 at
+08:01:39.645808 UTC (11:01:39.645808 EAT). The checkbox locks the shadow
+time to that acquisition and uses site-specific NOAA solar angles. Turning
+the layer off restores the preceding January 15 hourly selection. The
+color classes (°C) are shared across all three sites for the selected pass.
+
+The source is USGS ST_B10 as cataloged by
+[Microsoft Planetary Computer](https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2).
+The QA mask excludes fill, dilated cloud, cirrus, cloud, cloud shadow and
+snow. Cloud-related flags were absent in all three pilot circles on this
+pass. ST_B10 valid coverage is 80.0% in Kololo, 89.4% in Kisenyi and 19.2%
+in Namuwongo. Missing retrievals stay transparent. Consequently the layer
+cannot support a whole-neighborhood comparison for Namuwongo. The thermal
+measurement has 100 m native resolution, is distributed at 30 m spacing
+and is rendered here with nearest-neighbor reprojection. It measures land
+surface temperature at the satellite overpass. Building/tree shadow detail
+remains approximately 1.2 m, and the shadows are modeled on flat ground.
+
+The STAC item and aligned ST_B10 and QA_PIXEL source windows are in
+`raw/landsat_20260116/`. They were cropped to cover the WGS84 rectangle
+32.563–32.617° E, 0.300–0.348° N with a one-to-two-pixel edge allowance,
+retaining the original EPSG:32636 grid and encoded values. Rebuild the
+display layers and acquisition metadata using
+`python -B scripts/build_pilot_lst.py` (NumPy, Pillow, rasterio and Shapely).
+The raster colors use the documented ST_B10 gain and offset from the item,
+followed by kelvin-to-Celsius conversion.
+
+### ECOSTRESS alternative
+
+The NASA ECOSTRESS option uses granule
+`ECOv002_L2T_LSTE_43322_018_36NVF_20260225T081958_0713_01`.
+Its acquisition interval is 08:19:58.125–08:20:50.094 UTC on 25 February
+2026. The shadow model uses the granule interval midpoint
+(11:20:24.110 EAT) because the provided rasters have no per-pixel timestamp.
+Each site uses its own sun angles for this time. [NASA granule metadata](https://cmr.earthdata.nasa.gov/search/granules.json?concept_id=G4063186461-LPCLOUD).
+
+Coverage counts include native 70 m pixel centers inside each 500 m circle,
+with finite LST, cloud-mask value zero, and ECOSTRESS mandatory QA bits
+0–1 equal to zero (best quality). All sampled cloud-mask values were zero.
+Kisenyi contains 63 pixels with missing LST and two nominal-quality
+retrievals. Namuwongo has 23 nominal-quality retrievals, masked here.
+The Landsat percentages use its 30 m delivered product grid.
+
+| Pilot | Landsat valid | ECOSTRESS best quality |
+| --- | ---: | ---: |
+| Kololo | 80.0% | 100.0% (162/162) |
+| Kisenyi | 89.4% | 59.9% (97/162) |
+| Namuwongo | 19.2% | 85.6% (137/160) |
+
+The two passes show different days. A cross-site comparison should use a
+single pass. Rebuild the ECOSTRESS overlay with
+`python -B scripts/build_pilot_ecostress.py` using the LST, cloud and QC
+files in `raw/`. The Web Mercator map redisplays the 70 m product with
+nearest-neighbor sampling.
 
 ## A Leaflet click-handling bug (and the fix)
 
@@ -389,3 +452,41 @@ with no console errors.
 - `scripts/generate_kampala_data.py` — regenerates the illustrative park-demo
   data.
 - `Kampala_交接清單.md` — the original handoff checklist this build follows.
+
+## Kampala-wide historical MODIS layer
+
+In the 2D map, enable **Daytime surface temperature** and choose **MODIS · 1 km (historical)** for the 25 February 2020 snapshot. The example date uses the same month and day as the
+2026 ECOSTRESS pass. It uses the gap-filled daytime series of Zhang et al.
+([paper](https://essd.copernicus.org/articles/14/651/2022/index.html),
+[2020 daytime files](https://doi.org/10.25380/iastate.14885825.v2)).
+The source is day 056, `gf_Day2020_056.tif`
+([Figshare download](https://ndownloader.figshare.com/files/28664124)),
+sampled in its native sinusoidal grid. The display uses the original
+~926.6 m cells clipped to Kampala Capital City using the
+[2024 census-aligned district layer](https://www.arcgis.com/home/item.html?id=d8abf958ed9043608928f7e7c1d86d67).
+Source temperatures are encoded in tenths of a degree Celsius. The
+layer is suitable for broad spatial patterns and represents a different
+date and daily observation time than both 3D overpasses.
+
+The two small source extracts are in `raw/modis_20200225/`. Rebuild the
+258-cell GeoJSON using `python -B scripts/build_city_lst.py` with NumPy,
+rasterio and Shapely.
+
+
+### Kampala-wide ECOSTRESS grids
+
+In the same 2D control, choose **ECOSTRESS · 200 m** or **ECOSTRESS · 500 m**.
+Both use the 25 February 2026 overpass and share one temperature scale.
+Each UTM 36N grid cell is clipped to Kampala Capital City, and its display
+value is the mean of the valid native 70 m pixels weighted by intersection
+area. Cloudy or non-best-quality pixels are excluded. A cell with less than
+50% valid area is transparent. Click a displayed cell to see its mean and
+valid-area percentage.
+
+Valid native pixels cover 86.0% of the city. Displayed cells cover 86.9%
+at 200 m (4,083 cells) and 91.8% at 500 m (738 cells), because an eligible
+larger cell can contain both valid and missing pixels. The extra displayed
+area does not imply additional temperature observations.
+
+Rebuild both grids with `python -B scripts/build_city_ecostress.py` from
+the original ECOSTRESS GeoTIFFs and the same city boundary as the MODIS map.

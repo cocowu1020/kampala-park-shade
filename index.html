@@ -11,7 +11,7 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   >
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="app-header">
@@ -26,6 +26,19 @@
 
   <main class="app-shell">
     <aside id="sidebar" class="sidebar">
+      <section class="control-section layer-options">
+        <span class="section-label">Kampala-wide temperature</span>
+        <label class="toggle-row">
+          <input id="show-city-lst" type="checkbox">
+          <span>Daytime surface temperature</span>
+        </label>
+        <label for="city-lst-source">Dataset and grid</label>
+        <select id="city-lst-source">
+          <option value="eco200">ECOSTRESS · 200 m</option>
+          <option value="eco500">ECOSTRESS · 500 m</option>
+          <option value="modis">MODIS · 1 km (historical)</option>
+        </select>
+      </section>
       <section class="control-section layer-options">
         <span class="section-label">Residential shade (real data)</span>
         <label class="toggle-row">
@@ -133,10 +146,59 @@
     <section class="map-region" aria-label="Interactive map">
       <div id="map"></div>
       <div id="map3d"></div>
-      <button id="view3d-toggle" class="view3d-toggle" type="button">3D buildings</button>
-      <div id="view3d-note" class="view3d-note hidden">Real GlobalBuildingAtlas heights, extruded to true scale and colored by height. Drag to rotate, scroll to tilt/zoom.</div>
+      <button id="view3d-toggle" class="view3d-toggle" type="button" aria-pressed="false">3D shadows</button>
+      <div id="view3d-note" class="view3d-note hidden" aria-label="3D shadow controls">
+        <div class="pilot-selects">
+          <label for="pilot-site">Pilot area
+            <select id="pilot-site">
+              <option value="kololo">Kololo Gardens area</option>
+              <option value="kisenyi">Kisenyi pilot area</option>
+              <option value="namuwongo">Namuwongo pilot area</option>
+            </select>
+          </label>
+          <label for="pilot-hour">Time (EAT)
+            <select id="pilot-hour">
+            <option value="0900">09:00</option>
+            <option value="1000">10:00</option>
+            <option value="1100">11:00</option>
+            <option value="1200">12:00</option>
+            <option value="1300">13:00</option>
+            <option value="1400">14:00</option>
+            <option value="1500" selected>15:00</option>
+            <option value="1600">16:00</option>
+            <option value="1700">17:00</option>
+            <option value="1800">18:00</option>
+            <option value="overpass" hidden>Satellite overpass</option>
+            </select>
+          </label>
+        </div>
+        <label class="pilot-basemap" for="pilot-basemap">Basemap
+          <select id="pilot-basemap">
+            <option value="streets">Street map</option>
+            <option value="imagery">Satellite imagery</option>
+          </select>
+        </label>
+        <div class="pilot-layers" role="group" aria-label="3D objects">
+          <label><input type="checkbox" id="pilot-buildings" checked> Buildings</label>
+          <label><input type="checkbox" id="pilot-canopy" checked> Tree canopy</label>
+        </div>
+        <div class="pilot-layers" role="group" aria-label="Ground shadows">
+          <label><input type="checkbox" id="building-shadow" checked> Building shadow</label>
+          <label><input type="checkbox" id="canopy-shadow" checked> Tree shadow</label>
+        </div>
+        <label class="pilot-lst"><input type="checkbox" id="pilot-lst"> Land surface temperature</label>
+        <label id="pilot-lst-source-row" class="pilot-basemap" for="pilot-lst-source" hidden>Overpass
+          <select id="pilot-lst-source">
+            <option value="ecostress">ECOSTRESS · 25 Feb 2026</option>
+            <option value="overpass">Landsat 9 · 16 Jan 2026</option>
+          </select>
+        </label>
+        <div id="pilot-lst-legend" class="pilot-lst-legend" hidden></div>
+        <p class="pilot-method">500 m radius · ~1.2 m shadow detail · <span id="pilot-date">15 Jan 2026</span> · Flat-ground simulation · <span id="pilot-sun" aria-live="polite"></span></p>
+      </div>
       <div id="loading-status" class="loading-status" role="status" aria-live="polite">Loading map data…</div>
       <div id="legend" class="map-legend"></div>
+      <div id="city-lst-legend" class="map-legend hidden"></div>
       <div id="grid-legend" class="map-legend grid-legend"></div>
       <div id="data-banner" class="data-banner">Green grid = real data. Park colors/shade times = illustrative demo.</div>
     </section>
@@ -149,6 +211,7 @@
   ></script>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=5"></script>
+  <script src="shadow-pilot.js?v=12"></script>
 </body>
 </html>
