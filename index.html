@@ -11,7 +11,7 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   >
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="app-header">
@@ -38,6 +38,10 @@
           <option value="eco500">ECOSTRESS · 500 m</option>
           <option value="modis">MODIS · 1 km (historical)</option>
         </select>
+        <label class="toggle-row">
+          <input id="show-settlements" type="checkbox" checked>
+          <span>Informal settlement markers</span>
+        </label>
       </section>
       <section class="control-section layer-options">
         <span class="section-label">Residential shade (real data)</span>
@@ -211,7 +215,7 @@
   ></script>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
   <script src="shadow-pilot.js?v=12"></script>
 </body>
 </html>

@@ -342,6 +342,8 @@ async function loadCityLst(key) {
   const coverage = ecostress ? `<br>${data.valid_area_pct}% of city area has valid pixels · gaps transparent` : "";
   const result = {
     key,
+    cells,
+    date,
     layer: L.featureGroup([cells, boundary]),
     legend: `<div class="legend-title">Daytime surface temperature (°C)</div>
       ${labels.map((label, index) => `
@@ -359,6 +361,7 @@ async function toggleCityLst() {
   cityLstToggle.disabled = cityLstSource.disabled = true;
   try {
     const next = show ? await loadCityLst(cityLstSource.value) : null;
+    map.closePopup();
     if (previous) map.removeLayer(previous.layer);
     activeCityLst = next;
     if (next) {
@@ -383,6 +386,66 @@ async function toggleCityLst() {
 cityLstToggle.addEventListener("change", toggleCityLst);
 cityLstSource.addEventListener("change", () => {
   if (cityLstToggle.checked) toggleCityLst();
+});
+
+const settlementToggle = document.getElementById("show-settlements");
+const settlements = [
+  { name: "Kisenyi", point: [0.30800, 32.57100],
+    source: "https://sdinet.org/wp-content/uploads/2015/10/THIS.IS_.KISENYI.pdf" },
+  { name: "Namuwongo", point: [0.31100, 32.60970],
+    source: "https://irbackend.kiu.ac.ug/server/api/core/bitstreams/f759d3d0-63a3-4e5c-8568-7b4c117e3886/content#page=22" },
+  { name: "Bwaise III", point: [21 / 60, 32 + 34 / 60],
+    source: "https://www.sciencedirect.com/science/article/abs/pii/S0048969707003762" },
+];
+
+function ringContains(ring, [latitude, longitude]) {
+  let inside = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [x1, y1] = ring[i - 1];
+    const [x2, y2] = ring[i];
+    if ((y1 > latitude) !== (y2 > latitude) &&
+        longitude < x1 + (x2 - x1) * (latitude - y1) / (y2 - y1)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function settlementPopup(settlement) {
+  let temperature = "Turn on Daytime surface temperature to see the grid cell at this marker.";
+  if (activeCityLst) {
+    const cell = activeCityLst.cells.getLayers().find(layer => {
+      if (!layer.getBounds().contains(settlement.point)) return false;
+      const { type, coordinates } = layer.feature.geometry;
+      const polygons = type === "Polygon" ? [coordinates] : coordinates;
+      return polygons.some(([outer, ...holes]) =>
+        ringContains(outer, settlement.point) && !holes.some(ring => ringContains(ring, settlement.point)));
+    });
+    const label = cityLstDatasets[activeCityLst.key].label;
+    const value = cell?.feature.properties;
+    temperature = value
+      ? `<strong>${number(value.lst_c)} °C</strong> at the marker<br>${label} · ${activeCityLst.date}`
+      : `No valid temperature cell at this marker · ${label}`;
+    if (value?.valid_pct !== undefined) temperature += `<br>${number(value.valid_pct)}% valid cell area`;
+  }
+  return `<div class="popup-title">${settlement.name}</div>${temperature}
+    <div class="popup-note">Approximate settlement location. Temperature describes the map cell.</div>
+    <a href="${settlement.source}" target="_blank" rel="noopener">Location source</a>`;
+}
+
+const settlementLayer = L.layerGroup(settlements.map(settlement =>
+  L.marker(settlement.point, {
+    title: settlement.name,
+    alt: settlement.name,
+    icon: L.divIcon({ className: "settlement-marker", iconSize: [15, 15] }),
+  }).bindTooltip(settlement.name, {
+    permanent: true, direction: "right", offset: [8, 0], className: "settlement-label",
+  }).bindPopup(() => settlementPopup(settlement))
+));
+if (settlementToggle.checked) settlementLayer.addTo(map);
+settlementToggle.addEventListener("change", () => {
+  if (settlementToggle.checked) settlementLayer.addTo(map);
+  else map.removeLayer(settlementLayer);
 });
 
 function parkClass(properties) {

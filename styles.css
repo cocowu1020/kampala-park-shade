@@ -428,3 +428,15 @@ input:focus-visible {
 .city-lst-active .data-banner { display: none; }
 
 #city-lst-legend { bottom: 100px; }
+
+.settlement-marker {
+  background: #142b42;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #142b42;
+}
+
+.settlement-label {
+  color: #142b42;
+  font-weight: 700;
+}

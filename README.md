@@ -490,3 +490,12 @@ area does not imply additional temperature observations.
 
 Rebuild both grids with `python -B scripts/build_city_ecostress.py` from
 the original ECOSTRESS GeoTIFFs and the same city boundary as the MODIS map.
+
+### Informal settlement markers
+
+The 2D map includes illustrative locations for Kisenyi and Namuwongo at
+the 3D pilot centers and a Bwaise III point at the rounded coordinates
+reported in the location source. The selection is illustrative and
+does not represent all Kampala informal settlements or their boundaries.
+Click a marker to see the temperature and valid coverage of the selected
+grid cell at that point. A missing grid cell is reported explicitly.
